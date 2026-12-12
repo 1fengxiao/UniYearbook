@@ -1,114 +1,83 @@
-# UniYearbook
+# UniYearbook v2.0
 
 **高校年鉴结构化证据检索数据集与评价基准**  
 A Structured Evidence Retrieval Benchmark for University Yearbooks
 
-年鉴的出版卷年和事件发生年份可能不同。表格中的一行记录常需结合表题、表头和单位才能解释。跨年度或跨学校查证还要求不同方面的证据同时齐备。UniYearbook 将这些需求写入查询条件和必要证据分支，支持研究者分别考察检索相关性、证据覆盖与来源独立性。
+[下载 v2.0 正式公开版（ZIP）](https://raw.githubusercontent.com/1fengxiao/UniYearbook/main/UniYearbook_Public_Benchmark_v2.0.zip) · [项目仓库](https://github.com/1fengxiao/UniYearbook)
 
-> **v2.0 为本地待审核候选包。** 完整语料的再分发权限及隐私审核尚未确认。仓库[已发布的评价包](https://github.com/1fengxiao/UniYearbook/tree/67788b3)支持固定排名复算。下文的语料与检索命令适用于已获准取得 `UniYearbook_Public_Benchmark_v2.0.zip` 的使用者。
+UniYearbook 面向连续年度高校年鉴中的证据检索。年鉴卷年与事实发生年份可能不同，表行的含义常取决于表题、表头和计量单位，跨校或跨年查证还需要多份证据。数据集将这些条件纳入查询与评价，支持比较文本表示、学校与年份筛选对检索相关性、必要分支覆盖和来源独立性的影响。
 
-## 数据规模
+正式公开版提供 **46,874 个脱敏检索候选单元、80 条查询**、分级相关性判断、必要分支映射、论文固定排名和 **1,008 项主实验统计检验明细**。随包代码支持从公开语料构建 BM25 索引、生成新排名和复算评价指标。
 
-| 内容 | 规模 |
+## 数据与文件
+
+语料来自 3 所高校的 11 卷年鉴。下表中的路径均相对于解压目录。
+
+| 资源 | 文件与内容 |
 | --- | --- |
-| 来源 | 3 所高校，11 卷连续年度年鉴 |
-| 可检索单元 | 46,874 个，其中 A 级 20,577 个，B 级 26,297 个，按检索同源关系划为 41,475 个 Family |
-| 辅助上下文 | 18 个被引用的 C 级单元，单独存放，不参与评分 |
-| 查询 | 6 类共 80 条，开发集 56 条，保留集 24 条 |
-| 分级判断 | 核心池 5,084 对，扩展池 5,234 对，后者包含全部核心判断 |
-| 证据分支 | 112 个必要分支，121 项专项人工判断，817 条程序整理的映射 |
-| 论文固定排名 | 主实验 13 种配置共 10,400 个位置，学校与年份受控实验 4 组共 3,200 个位置 |
+| 结构化语料 | `data/corpus.jsonl` 含 A 级 20,577 个、B 级 26,297 个单元，共 41,475 个检索同源组（Family）。`text` 为脱敏正文，`retrieval_text` 为结构化检索文本 |
+| 上下文 | `data/context_records.jsonl` 单列 18 个不参与检索的 C 级单元。`data/` 下的 `tables.jsonl`、`section_tree.jsonl`、`volumes.jsonl` 和 `source_pages.jsonl` 提供表格、章节、卷册及匿名页关联 |
+| 查询与划分 | `data/queries.jsonl` 定义 6 类任务和 112 个必要分支。`data/split.csv` 区分 56 条开发查询和 24 条保留查询 |
+| 相关性判断 | `data/qrels_core.csv` 含 5,084 对核心判断，`data/qrels_extended.csv` 含全部核心判断及 150 对补充判断，共 5,234 对 |
+| 分支与来源 | `data/` 下的 `branch_judgments_121.csv`、`branch_mapping_817.csv`、`source_independence_constraints.csv` 和 `source_overlaps.csv` 提供专项判断、支持集合、固定排名的独立性约束和匿名来源重叠对 |
+| 论文固定排名 | `data/main_top10.csv` 含主实验 13 种配置的 10,400 个排名位置，`data/ablation_top10.csv` 含受控实验 4 组的 3,200 个排名位置 |
+| 实验与统计 | `results/main_pairwise_tests.csv` 收录全部主实验对照。`results/` 同时提供逐查询结果、Bootstrap 区间、受控实验及证据检验、质量评价汇总和 `statistics_protocol.txt` |
+| 公开语料排名 | `rankings/public_bm25_top10.csv` 含 6 种配置的 4,800 个位置。`results/public_bm25_results.csv` 与 `results/public_bm25_judgments.csv` 分别记录排名对比和逐位置判断状态 |
+
+文件采用 UTF-8 编码，CSV 可用 `utf-8-sig` 读取。通过 `query_id` 与 `chunk_id` 关联查询、候选、标注和排名。表行可通过 `table_query_context.full_text_chunk_ids` 关联父表。匿名页标识仅表示关联，不对应原刊页码。
 
 ## 快速使用
 
-以下命令在 Python 3.13.5 和 NumPy 2.1.3 环境验证。建议使用独立虚拟环境。先在 ZIP 所在目录解压，再进入解压目录。完整性核对和固定排名复算只用 Python 标准库。
+以下命令适用于 Python 3.13.5，检索依赖 NumPy 2.1.3。建议使用独立虚拟环境。下载 ZIP 后，在文件所在目录解压并校验。校验和论文固定排名复算仅使用 Python 标准库。
 
 ```sh
 python -m zipfile -e UniYearbook_Public_Benchmark_v2.0.zip UniYearbook_v2
 cd UniYearbook_v2
 python code/verify_package.py
 python code/evaluate_rankings.py
-python -m pip install -r requirements.txt
 ```
 
-按正文或结构化文本分别建库检索。输出路径与随包排名分开。
+在解压目录安装依赖。按研究需要选用以下三条检索命令之一，分别对应脱敏正文、结构化文本和全部配置。
 
 ```sh
+python -m pip install -r requirements.txt
 python code/retrieve_bm25.py --mode raw --output runs/raw.csv
 python code/retrieve_bm25.py --mode structured --output runs/structured.csv
+python code/retrieve_bm25.py --mode all --output runs/all.csv
 ```
 
-一次运行六种配置，比较新旧排名并输出逐位置判断状态。
+评价全部配置时使用 `runs/all.csv`。若只运行一种文本表示，可将输入改为对应的 `runs/raw.csv` 或 `runs/structured.csv`。直接评价随包公开排名时，输入使用 `rankings/public_bm25_top10.csv`。
 
 ```sh
-python code/retrieve_bm25.py --mode all --output runs/all.csv
 python code/evaluate_public.py --rankings runs/all.csv --output runs/summary.csv --positions runs/judgments.csv
 ```
 
-用 `runs/raw.csv` 或 `runs/structured.csv` 替换 `--rankings` 的输入即可单独评价。检索入口从语料和查询计算得分，固定排名只用于比较。结果文件会写入指定路径。
-
-## 文件与关联方式
-
-| 路径 | 用途 |
-| --- | --- |
-| `data/corpus.jsonl` | 候选单元。按 `chunk_id` 与判断和排名关联，`text`、`retrieval_text` 分别为脱敏正文与结构化检索文本 |
-| `data/context_records.jsonl`、`tables.jsonl`、`section_tree.jsonl` | 非检索辅助单元、父表与表行、章节及路径 |
-| `data/volumes.jsonl`、`source_pages.jsonl` | 匿名卷册与页标识。页标识仅表示关联，不指示页序或页码 |
-| `data/queries.jsonl`、`split.csv` | 用 `query_id` 关联任务、划分、学校与年份条件、必要分支和判断边界 |
-| `data/qrels_core.csv`、`qrels_extended.csv` | 0 级不相关，1 级背景相关，2 级直接证据。池外保持 `UNJUDGED` |
-| `data/branch_judgments_121.csv`、`branch_mapping_817.csv` | 人工判断及查询与单元的支持集合。分支序号从 0 起，对应 `required_branches` 的顺序 |
-| `data/source_independence_constraints.csv`、`source_overlaps.csv` | 固定排名使用的两两独立性判断和按原始区间计算的匿名重叠对 |
-| `data/main_top10.csv`、`ablation_top10.csv` | 论文固定排名，沿用原评价包的文件位置与标识 |
-| `rankings/public_bm25_top10.csv` | 本候选包脱敏语料重新检索的 4,800 个排名位置 |
-| `results/public_bm25_results.csv`、`public_bm25_judgments.csv` | 新旧排名对比、覆盖率和逐位置判断。按配置、查询编号和名次关联新排名 |
-| `results/main_pairwise_tests.csv`、`main_bootstrap.csv`、`statistics_protocol.txt` | 主实验 1,008 项对照、区间和统计协议 |
-| `results/` 其他文件 | 论文逐查询结果及汇总、受控实验与证据检验、200 对独立复评和 100 个单元的七项结构质量汇总 |
-| `code/`、`config/`、`SHA256SUMS.txt` | 检索、评价和校验入口，评价配置及包内文件校验值 |
-
-JSONL 每行一个 UTF-8 对象，CSV 可用 `utf-8-sig` 读取，数组按 JSON 解析。B 级候选依靠 `context_ids`、`context_page_ids` 或续表父记录确定所需上下文。表行的 `table_query_context.full_text_chunk_ids` 指向候选或辅助单元。部分上下文仅保留匿名页关联，无法据此还原原刊整页。
+程序自动创建输出目录。重复运行时，同名输出文件会被覆盖。
 
 ## 检索与评价协议
 
-BM25 对英文字母和数字做全半角及大小写规范化，连续英文数字串作为词项，连续中文取一至三元字符片段，保留查询词频。两种表示分别按全部候选计算文档频率和平均长度，取 `k1=1.5`、`b=0.75`。索引只为本批查询实际涉及的词项保留倒排表，文档长度仍计入全部词项。
+BM25 对连续中文取一至三元字符片段，将连续英文字母和数字组成的串作为词项，保留查询词频。两种文本表示分别在全库计算文档频率和平均长度，参数为 `k1=1.5`、`b=0.75`。
 
-- 原文组 `raw_U` 不限学校与年份，`raw_T` 同时限定两者。结构化组 `structured_A/B/C/D` 依次为不限定、只限学校、只限年份、同时限定。A、D 也对应结构化主实验的 U、T 组。
-- 按分支指定的学校、年份角色和目标年合并相同范围，再应用筛选条件。卷年须匹配，事实年匹配或未知的候选均可保留。未知年份不以卷年填补。
-- 按得分降序、同分按 `chunk_id` 升序选取，每个 `family` 限取一项。单范围取 10 项，双范围交替各取 5 项，互不补足。
-- 主实验使用核心池，受控实验使用扩展池。P@10、池内 R@10 与 MRR@10 将 1、2 级视为相关。nDCG@10 采用增益 `2^r − 1`，理想排序来自相应判断池。直接证据精确率只计 2 级。
+- 正文组 `raw_U` 不限学校与年份，`raw_T` 同时限定两者。结构化组 `structured_A`、`structured_B`、`structured_C`、`structured_D` 依次为不限定、仅限学校、仅限年份、同时限定。
+- 按学校、年份角色和目标年合并相同范围，再应用筛选条件。按卷年筛选须卷年相符，按事实年筛选保留事实年匹配或未知的单元。按得分降序选取，同分按 `chunk_id` 升序排列，每个 Family 最多取一项。单范围取 10 项，双范围交替各取 5 项，互不补足。
+- 主实验使用核心池，受控实验使用扩展池。0、1、2 级分别表示不相关、背景相关和直接证据。P@10、池内 R@10 和 MRR@10 将 1、2 级视为相关。nDCG@10 使用增益 `2^r − 1`，理想排序来自相应判断池。直接证据精确率只计 2 级。
 
-121 项专项关系由一名标注人员独立判断，支持 50 项、不支持 60 项、证据不足 11 项。程序据此与既有依据合并形成 817 条映射。`known_support` 和 `possible_support` 分别给出确定与可能支持集合。67 条记录涉及 74 项未定关系，其中 11 项来自专项判断，另 63 项沿用既有未定状态。
+一名标注人员独立判断了 121 项分支关系。程序结合这些判断与既有依据，整理出 817 条查询与单元的映射。分支序号从 0 起，对应 `required_branches` 的顺序。`known_support` 与 `possible_support` 分别记录确定和可能支持的分支。67 条映射涉及 74 项未定关系，评价保留上下界。
 
-必要分支覆盖率按每题覆盖的分支比例取平均。全部满足还须符合题定的独立来源要求。对要求独立来源的双分支查询，两份直接证据须分别支持相应分支，且 `source_group`、`unit_id` 和 `text_equivalence_id` 均不同，在 `source_overlaps.csv` 中无重叠。正文等价关系沿用冻结原文。检索去重用的 Family 与证据来源组含义不同。固定排名复算保留已知和可能支持的上下界。
+分支覆盖率按每条查询覆盖的必要分支比例取平均。要求独立来源的双分支查询还须找到分别支持两个分支的独立证据。两份证据的 `source_group`、`unit_id`、`text_equivalence_id` 须分别不同，且原始来源区间无重叠。检索去重使用的 Family 与证据来源组含义不同。
 
-## 论文固定排名与脱敏语料重检
+## 论文排名与公开语料排名
 
-**论文固定排名。** 同时限定学校与年份时，BM25 由原文改用结构化文本后，P@10 从 0.3925 升至 0.4463。四项排序指标经全局 Holm 校正均未达显著。结构化检索由 A 组到 D 组，必要分支覆盖率从 57.50% 升至 88.75%，全部满足率从 48.75% 升至 85.00%。32 条多分支查询中，全部满足的查询从 8 条增至 22 条。
+**复算论文指标**时，`evaluate_rankings.py` 使用固定排名和原有判断，核对 1,360 个配置与查询组合。主实验按 12 组对照、21 个评价组和 4 项排序指标统一进行全局 Holm 校正。统计检验结果随包提供。可重建的检索方法为 BM25，稠密与混合检索提供固定排名及评价结果。
 
-主实验按照 12 组对照、21 个评价组和 4 项指标统一校正 1,008 项检验。受控实验的 420 项配对检验和 252 项效应检验分别校正。证据相关的 12 项检验分为 3 项和 9 项两个检验族。随包统计均为冻结结果。复算入口核对 1,360 组逐查询指标，不重新执行显著性检验。
+**使用公开语料重新检索**时，脱敏会改变文本长度、词频和排序。三所高校分别以“学校A”“学校B”“学校C”标识，`〔P〕` 为统一替换标记，`□` 表示遮蔽片段。去除标记后，28,433 个单元的正文仍含中文、英文字母或数字。其余 18,441 个单元以名录为主，保留候选身份和结构化上下文。M074 的两条原 2 级证据正文已遮蔽，使用原判断时需复核上下文能否支持相关结论。
 
-**候选语料重检。** 学校采用学校A、学校B、学校C代号。正文、结构化文本、表头和章节路径对人员、机构、地点、联系方式及部分个人履历等作了遮蔽。`〔P〕` 统一替代已有的人员类标记，`□` 表示遮蔽片段。标记不保留个人之间的对应关系，自动识别可能遗漏或误遮业务词。去除标记后，28,433 个单元的正文仍含中文、英文字母或数字。其余 18,441 个单元以名录为主，均保留候选身份与结构化上下文。
+随包公开排名中，主实验四种 BM25 配置的 3,200 个位置有 974 个位于核心判断池外。池外候选保留为 `UNJUDGED`，不计作 0 级。覆盖率表示按原编号能关联历史判断的位置比例。
 
-脱敏会改变文本长度、词频和排序，也可能改变证据的可读性。例如 M074 的两条原 2 级证据正文已遮蔽。以下覆盖率按原查询和单元编号匹配，表示有历史判断的位置比例。原判断能否用于遮蔽后的正文仍需结合上下文复核。
+在原判断适用的前提下，`P@10_lower` 和 `P@10_upper` 给出判断不完整时的取值范围。`paired_new_*` 与 `paired_frozen_*` 只比较同一批完整覆盖的查询。各配置的完整覆盖子集可能不同，子集结果不能直接与论文 80 条查询的总体指标比较。
 
-| 配置 | 判断池 | 顺序完全一致的查询 / 80 | Top10 交集 / 800 | 新增位置 | 池外位置 | 判断覆盖率 | 完整覆盖查询 / 80 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 原文 U | 核心 | 0 | 282 | 518 | 302 | 62.25% | 0 |
-| 原文 T | 核心 | 0 | 300 | 500 | 249 | 68.88% | 7 |
-| 结构化 A | 核心 | 1 | 496 | 304 | 249 | 68.88% | 7 |
-| 结构化 D | 核心 | 0 | 559 | 241 | 174 | 78.25% | 17 |
-| 结构化 A | 扩展 | 1 | 496 | 304 | 212 | 73.50% | 12 |
-| 结构化 B | 扩展 | 0 | 559 | 241 | 150 | 81.25% | 20 |
-| 结构化 C | 扩展 | 0 | 497 | 303 | 263 | 67.13% | 2 |
-| 结构化 D | 扩展 | 0 | 559 | 241 | 172 | 78.50% | 17 |
+## 使用与引用
 
-交集按每条查询的新旧候选集合计算后求和。A、D 各有一份排名，分别对照两个判断池。位置明细中空白表示该池不适用。池外位置保持 `UNJUDGED`，不补为 0 级。
+公开数据与代码的使用条件见压缩包内的 `DATA_USE_TERMS.md`。原刊 PDF、未脱敏全文、身份对照表和内部审核材料不随包提供。
 
-在原判断仍适用的前提下，`P@10_lower` 以已知相关位置数除以 800，`P@10_upper` 再将池外位置纳入分子。这是判断不完整时的取值范围。`paired_new_*` 和 `paired_frozen_*` 只对同一组完整覆盖查询计分，`paired_delta_*` 为两者之差。没有完整覆盖查询时留空。各行子集不同，无法直接与论文 80 条查询的总体得分比较。新增候选的分支与独立性评价需先取得相应判断。
-
-检索入口限于两种 BM25 表示。稠密、混合检索及路径加分配置保留论文排名和结果，随包未提供重建模型所需的完整权重与向量缓存。
-
-## 使用、引用与联系
-
-请先阅读压缩包内的 `DATA_USE_TERMS.md`。原刊 PDF、未脱敏全文、身份对应表和内部审核记录不随包分发。补充材料按申请用途及版权、隐私审核结果提供，语料和代码分别核准使用权限。
-
-论文题名为《高校年鉴结构化证据检索数据集构建与评价》。引用时请注明 UniYearbook、实际使用的版本、排名来源和[项目仓库](https://github.com/1fengxiao/UniYearbook)。申请补充材料、反馈数据问题或报告隐私线索，请联系通讯作者 [sqt@imnu.edu.cn](mailto:sqt@imnu.edu.cn)。
+引用时请列明《高校年鉴结构化证据检索数据集构建与评价》、UniYearbook v2.0、排名来源及所用版本的提交号或校验值。补充材料申请、数据纠错及隐私问题请联系通讯作者 [sqt@imnu.edu.cn](mailto:sqt@imnu.edu.cn)。
